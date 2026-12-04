@@ -36,6 +36,7 @@ La hipótesis fue que visitantes con patrones de uso distintos podían beneficia
 
 - **Historial de compra.** Las 1.127 oportunidades con una compra previa registrada tuvieron una mediana de 12 interacciones y 6 productos distintos en la visita. En las 12.539 oportunidades sin compra previa registrada, las medianas fueron 4 y 2. La conversión a 24 horas fue de 10,12 % y 7,92 %, respectivamente, con una tasa mayor para el grupo con compra previa en dos de los tres períodos.
 - **Actividad acumulada.** Contamos las interacciones del visitante desde su primera aparición en el registro hasta la alerta. Los niveles bajo, medio y alto se definieron con los percentiles 50 y 90 de cada tramo de entrenamiento. La conversión fue de 6,09 % en actividad baja (7.165 oportunidades), 10,61 % en media (5.336) y 9,01 % en alta (1.165). En el grupo de alta actividad, el 59,06 % de las oportunidades ya tenía una compra previa registrada. Los perfiles de actividad e historial de compra se superponen.
+- **Categoría del producto.** Vinculamos cada oportunidad con la categoría del producto que disparó la alerta, según el catálogo disponible a esa hora. Usamos los dos archivos de propiedades y `category_tree.csv` para agrupar en 15 categorías principales. Quedaron 534 oportunidades sin categoría registrada. La categoría `1600` convirtió al 5,76 % (1.891 oportunidades), por debajo de `140` en los tres folds. La categoría `140` convirtió al 8,15 % (4.110 oportunidades).
 
 ### Qué probamos
 
@@ -51,4 +52,14 @@ La hipótesis fue que visitantes con patrones de uso distintos podían beneficia
 
 El intervalo pareado del 95 % por visitante fue de −0,71 a +0,29 puntos para el historial de compra y de −3,28 a −1,06 para la actividad. Ambos esquemas segmentados alcanzaron más casos sin compra y también habrían asignado más descuentos a compradores.
 
-**Conclusión para la presentación.** Encontramos diferencias de navegación entre perfiles y probamos dos formas de aprovecharlas. En estas comparaciones, tanto entrenar dos bosques como usar cortes separados rindió peor que su referencia global. Mantuvimos los perfiles como herramienta para analizar el comportamiento y los errores del modelo.
+**Umbrales por categoría del producto.** Para esta comparación usamos el ensamble del equipo con pesos iguales y las mismas 13.666 oportunidades. En cada fold fijamos umbrales específicos para las siete categorías que tenían al menos 300 casos y 25 compras en calibración. Usamos el umbral global para las demás. Probamos dos criterios para elegir los cortes: maximizar el puntaje 60/40 dentro de cada categoría o maximizar la contribución de cada categoría al puntaje global.
+
+| Política | Casos sin compra alcanzados | Ofertas a casos con compra | Puntaje 60/40 |
+|---|---:|---:|---:|
+| Umbral global | 9.977 | 574 | 66,92 |
+| Cortes por categoría según el puntaje de cada grupo | 9.655 | 542 | 66,54 |
+| Cortes por categoría según su contribución al puntaje global | 9.696 | 546 | 66,59 |
+
+La variante de mayor puntaje entre las segmentadas ganó en uno de los tres folds. En el total quedó 0,33 puntos por debajo del umbral global, con un intervalo pareado del 95 % por visitante de −1,32 a +0,67 puntos.
+
+**Mensaje para la diapositiva.** Encontramos patrones distintos por historial de compra, actividad y categoría de producto. Probamos bosques especializados por historial y umbrales específicos para cada tipo de grupo. Cada variante quedó por debajo de su referencia global en validación. El uso de categoría como variable del predictor y el análisis de errores por grupo fueron los aportes que conservamos.
