@@ -6,22 +6,28 @@ import pandas as pd
 CLAVES = ["visitorid", "itemid"]
 
 
-def construir_oportunidades(eventos, silencio, limite_alerta, ventana_compra):
+def altas_por_compra(altas, compras):
+    """Conserva la primera adición del par y la primera después de cada compra observada."""
+    compras_previas = compras[CLAVES + ["compra"]].rename(columns={"compra": "compra_anterior"})
+    intentos = pd.merge_asof(
+        altas, compras_previas, by=CLAVES, left_on="alta", right_on="compra_anterior",
+        direction="backward", allow_exact_matches=False,
+    )
+    return intentos.drop_duplicates(CLAVES + ["compra_anterior"]).copy()
+
+
+def construir_oportunidades(eventos, silencio, ventana_compra):
     """Aplica las dos reglas al registro ordenado y devuelve los conteos de elegibilidad."""
-    if limite_alerta < silencio:
-        raise ValueError("El límite de alerta debe permitir completar el silencio.")
+    if not pd.Timedelta(0) < silencio < ventana_compra:
+        raise ValueError("El silencio debe ser positivo y terminar antes del horizonte de compra.")
 
     altas_desarrollo = eventos.loc[eventos["event"].eq("addtocart"), CLAVES + ["momento"]]
-    altas = (
-        altas_desarrollo
-        .drop_duplicates(subset=CLAVES, keep="first")
-        .rename(columns={"momento": "alta"})
-    )
-    cantidad_primeras_altas = len(altas)
-    altas = altas.loc[altas["alta"].add(ventana_compra).le(eventos["momento"].max())].copy()
-
     compras = eventos.loc[eventos["event"].eq("transaction"), CLAVES + ["momento"]]
     compras = compras.rename(columns={"momento": "compra"})
+    altas = altas_por_compra(altas_desarrollo.rename(columns={"momento": "alta"}), compras)
+    cantidad_intentos = len(altas)
+    altas["intento_adicional"] = altas.duplicated(CLAVES)
+    altas = altas.loc[altas["alta"].add(ventana_compra).le(eventos["momento"].max())].copy()
     oportunidades = pd.merge_asof(
         altas, compras, by=CLAVES, left_on="alta", right_on="compra", direction="forward"
     )
@@ -49,12 +55,14 @@ def construir_oportunidades(eventos, silencio, limite_alerta, ventana_compra):
         oportunidades["alerta"]
     )
     silencio_original = oportunidades["demora"].eq(silencio)
-    silencio_variante = oportunidades["demora"].le(limite_alerta)
+    silencio_variante = oportunidades["demora"].lt(ventana_compra)
     original = silencio_original & sin_compra_previa
     variante = silencio_variante & sin_compra_previa
 
     assert not (original & ~variante).any()
-    assert oportunidades[CLAVES].duplicated().sum() == 0
+    assert not oportunidades.duplicated(CLAVES + ["alta"]).any()
+    assert not oportunidades.loc[variante].duplicated(CLAVES + ["alerta"]).any()
+    assert not oportunidades.loc[variante & oportunidades["compra_en_24h"]].duplicated(CLAVES + ["compra"]).any()
 
     oportunidades["elegible_regla_original"] = original
     oportunidades["elegible_variante"] = variante
@@ -62,17 +70,17 @@ def construir_oportunidades(eventos, silencio, limite_alerta, ventana_compra):
     filtros = pd.DataFrame({
         "etapa": [
             "Altas al carrito tras retirar duplicados exactos",
-            "Primera alta por visitante y producto",
+            "Primera adición de cada intento de compra",
             "Con 24 horas de seguimiento en desarrollo",
             "Cumple la regla de inactividad",
             "Elegible sin compra previa o simultánea a la alerta",
         ],
         "regla_original": [
-            len(altas_desarrollo), cantidad_primeras_altas, len(altas),
+            len(altas_desarrollo), cantidad_intentos, len(altas),
             silencio_original.sum(), original.sum(),
         ],
         "variante": [
-            len(altas_desarrollo), cantidad_primeras_altas, len(altas),
+            len(altas_desarrollo), cantidad_intentos, len(altas),
             silencio_variante.sum(), variante.sum(),
         ],
     }).set_index("etapa")
@@ -107,7 +115,6 @@ def construir_variables(eventos, oportunidades):
     ]
     tabla_oportunidades = oportunidades.loc[oportunidades["elegible_variante"], columnas_base].copy()
     tabla_oportunidades.index.name = "indice_oportunidad"
-
 
     vistas = eventos.loc[eventos["event"].eq("view"), CLAVES + ["momento"]].copy()
     vistas["acumulado"] = vistas.groupby(CLAVES, sort=False).cumcount() + 1

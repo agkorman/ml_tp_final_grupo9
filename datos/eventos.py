@@ -50,7 +50,7 @@ def preparar_eventos(registros, momentos, calidad_columnas):
 
     duplicado = registros.duplicated()
     eventos = registros.loc[~duplicado, ["visitorid", "event", "itemid", "transactionid"]].copy()
-    eventos["momento"] = momentos.loc[eventos.index]
+    eventos["momento"] = momentos.loc[eventos.index].dt.as_unit("ns")
     simultaneos = eventos.duplicated(["visitorid", "momento"], keep=False)
     eventos_por_tipo = pd.DataFrame({
         "filas_originales": registros["event"].value_counts(),

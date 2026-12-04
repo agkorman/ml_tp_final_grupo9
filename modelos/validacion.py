@@ -1,7 +1,8 @@
-"""Cortes temporales y comparación retrospectiva con un mismo cupo diario."""
+"""Validación temporal de modelos y políticas de oferta."""
 
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -41,10 +42,44 @@ def crear_folds(tabla_oportunidades, inicio_validaciones, inicio_prueba, ventana
     return particiones, pd.DataFrame(conteos).set_index("fold")
 
 
-def evaluar_politicas(particiones, entradas, cupo_diario):
-    """Ajusta los modelos y evalúa cada ranking con el mismo cupo diario."""
-    comparacion_politicas = []
-    selecciones_validacion = []
+def separar_calibracion(datos, particion, ventana):
+    """Reserva los últimos 21 días del entrenamiento para elegir el modelo y su umbral."""
+    _, train, validacion = particion
+    desarrollo = datos.loc[train.index]
+    evaluar = datos.loc[validacion.index]
+    inicio = evaluar.alerta.min() - pd.Timedelta(days=21)
+    ajuste = desarrollo.loc[(desarrollo.alta + ventana).lt(inicio)]
+    calibracion = desarrollo.loc[desarrollo.alerta.ge(inicio)]
+    assert (ajuste.alta + ventana).max() < calibracion.alerta.min()
+    assert (calibracion.alta + ventana).max() < evaluar.alerta.min()
+    assert evaluar.index.is_unique and desarrollo.index.intersection(evaluar.index).empty
+    return ajuste, calibracion, desarrollo, evaluar
+
+
+def ajustar_y_puntuar(estimador, columnas, entrenamiento, destino):
+    modelo = clone(estimador).fit(entrenamiento[columnas], entrenamiento.compra_en_24h)
+    if hasattr(modelo, "predict_proba"):
+        puntajes = modelo.predict_proba(destino[columnas])[:, 1]
+    else:
+        puntajes = modelo.decision_function(destino[columnas])
+    if not np.isfinite(puntajes).all():
+        raise ValueError(f"{type(estimador).__name__} produjo puntajes inválidos.")
+    return puntajes
+
+
+def crear_bosque():
+    """Bosque de referencia, con imputación de faltantes aprendida en entrenamiento."""
+    return make_pipeline(
+        SimpleImputer(strategy="median", add_indicator=True),
+        RandomForestClassifier(
+            n_estimators=200, max_depth=8, min_samples_leaf=25, random_state=42,
+        ),
+    )
+
+
+def predecir_por_fold(particiones, entradas):
+    """Obtiene probabilidades fuera de muestra, con un ajuste por modelo y fold."""
+    predicciones = {}
     for fold, train, validacion in particiones:
         modelos = {
             "Regresión logística": make_pipeline(
@@ -59,16 +94,26 @@ def evaluar_politicas(particiones, entradas, cupo_diario):
                 early_stopping=False,
                 random_state=42,
             ),
-            "Random Forest": make_pipeline(
-                SimpleImputer(strategy="median", add_indicator=True),
-                RandomForestClassifier(
-                    n_estimators=200,
-                    max_depth=8,
-                    min_samples_leaf=25,
-                    random_state=42,
-                ),
-            ),
+            "Random Forest": crear_bosque(),
         }
+        probabilidades = pd.DataFrame(index=validacion.index)
+        for nombre, modelo in modelos.items():
+            probabilidades[nombre] = ajustar_y_puntuar(modelo, entradas, train, validacion)
+        predicciones[fold] = probabilidades
+    return predicciones
+
+
+def evaluar_politicas(particiones, entradas, cupo_diario, *, predicciones=None):
+    """Compara las dos referencias y los modelos bajo el mismo cupo por día."""
+    if predicciones is None:
+        particiones = list(particiones)
+        predicciones = predecir_por_fold(particiones, entradas)
+    comparacion_politicas = []
+    selecciones_validacion = []
+    for fold, _, validacion in particiones:
+        probabilidades = predicciones[fold]
+        if not probabilidades.index.equals(validacion.index):
+            raise ValueError(f"Las predicciones no coinciden con las oportunidades del fold {fold}.")
         candidatos = validacion.assign(dia=validacion["alerta"].dt.date)
         cupo_disponible = candidatos.groupby("dia").size().clip(upper=cupo_diario).sum()
         desempate = ["alerta", "visitorid", "itemid"]
@@ -76,12 +121,8 @@ def evaluar_politicas(particiones, entradas, cupo_diario):
             "Orden de llegada": desempate,
             "Menos vistas previas": [entradas[0], *desempate],
         }
-        for nombre, modelo in modelos.items():
-            modelo.fit(train[entradas], train["compra_en_24h"])
-            probabilidades = modelo.predict_proba(validacion[entradas])[:, 1]
-            if not np.isfinite(probabilidades).all():
-                raise ValueError(f"{nombre} produjo probabilidades inválidas en el fold {fold}.")
-            candidatos[nombre] = probabilidades
+        candidatos = candidatos.join(probabilidades, validate="one_to_one")
+        for nombre in probabilidades:
             ordenes[nombre] = [nombre, *desempate]
 
         for politica, orden in ordenes.items():
