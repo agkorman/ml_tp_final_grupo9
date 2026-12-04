@@ -27,3 +27,28 @@ Como referencia, en un experimento aleatorizado en Asia la compra de artículos 
 ## Candidato para la prueba final
 
 En la búsqueda de 50 configuraciones, el promedio de boosting y regresión logística con splines obtuvo 66,92 puntos. Habría ofrecido cupón al 79,44 % de los intentos sin compra y al 51,85 % de los que compraron. Son resultados de validación. Queda fijar el umbral en desarrollo y evaluar el candidato en las tres semanas reservadas.
+
+## Segmentación exploratoria para la presentación
+
+La hipótesis fue que visitantes con patrones de uso distintos podían beneficiarse de modelos especializados o de políticas de cupón diferenciadas. Definimos los grupos con información disponible al emitir la alerta y los comparamos sobre las mismas 13.666 oportunidades de los tres períodos de validación.
+
+### Qué observamos
+
+- **Historial de compra.** Las 1.127 oportunidades con una compra previa registrada tuvieron una mediana de 12 interacciones y 6 productos distintos en la visita. En las 12.539 oportunidades sin compra previa registrada, las medianas fueron 4 y 2. La conversión a 24 horas fue de 10,12 % y 7,92 %, respectivamente, con una tasa mayor para el grupo con compra previa en dos de los tres períodos.
+- **Actividad acumulada.** Contamos las interacciones del visitante desde su primera aparición en el registro hasta la alerta. Los niveles bajo, medio y alto se definieron con los percentiles 50 y 90 de cada tramo de entrenamiento. La conversión fue de 6,09 % en actividad baja (7.165 oportunidades), 10,61 % en media (5.336) y 9,01 % en alta (1.165). En el grupo de alta actividad, el 59,06 % de las oportunidades ya tenía una compra previa registrada. Los perfiles de actividad e historial de compra se superponen.
+
+### Qué probamos
+
+**Dos modelos especializados por historial de compra.** Entrenamos dos Random Forest, uno para visitantes con compra previa registrada y otro para el resto. Los dos bosques obtuvieron 62,23 % de exactitud balanceada, frente a 62,45 % de un único bosque global con las variables ampliadas. [Comparación de modelos en el notebook principal](notebooks/02_repaso_tp.ipynb)
+
+**Un predictor común con umbrales por perfil.** Usamos el mismo ensamble exploratorio de boosting y regresión logística con splines, ponderado 2:1, para puntuar las mismas oportunidades. Comparamos un umbral global con cortes específicos por historial de compra y por actividad. Los umbrales se calibraron antes de cada fold. El puntaje 60/40 combina el alcance de los intentos sin compra y la proporción de compradores a quienes se evitaría dar un cupón.
+
+| Política | Casos sin compra alcanzados | Ofertas a casos con compra | Puntaje 60/40 | Diferencia frente al umbral global |
+|---|---:|---:|---:|---:|
+| Umbral global | 9.629 | 527 | 66,96 | Referencia |
+| Umbral por historial de compra | 9.847 | 561 | 66,77 | −0,19 |
+| Umbral por actividad acumulada | 10.060 | 643 | 64,83 | −2,13 |
+
+El intervalo pareado del 95 % por visitante fue de −0,71 a +0,29 puntos para el historial de compra y de −3,28 a −1,06 para la actividad. Ambos esquemas segmentados alcanzaron más casos sin compra y también habrían asignado más descuentos a compradores.
+
+**Conclusión para la presentación.** Encontramos diferencias de navegación entre perfiles y probamos dos formas de aprovecharlas. En estas comparaciones, tanto entrenar dos bosques como usar cortes separados rindió peor que su referencia global. Mantuvimos los perfiles como herramienta para analizar el comportamiento y los errores del modelo.
