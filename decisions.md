@@ -78,3 +78,17 @@ El intervalo pareado del 95 % por visitante fue de −0,71 a +0,29 puntos para e
 La variante de mayor puntaje entre las segmentadas ganó en uno de los tres folds. En el total quedó 0,33 puntos por debajo del umbral global, con un intervalo pareado del 95 % por visitante de −1,32 a +0,67 puntos.
 
 **Mensaje para la diapositiva.** Encontramos patrones distintos por historial de compra, actividad y categoría de producto. Probamos bosques especializados por historial y umbrales específicos para cada tipo de grupo. Cada variante quedó por debajo de su referencia global en validación. El uso de categoría como variable del predictor y el análisis de errores por grupo fueron los aportes que conservamos.
+
+## Momento del envío del cupón
+
+El modelo hace la predicción al cumplirse diez minutos de inactividad. Si selecciona la oportunidad, la tienda puede programar el envío para el minuto 30 o 60 desde la última actividad que inició esa pausa. Justo antes de enviar, verifica si el visitante sigue sin haber comprado ese producto. Por ejemplo, si la última interacción fue a las 14:00, el modelo decide a las 14:10 y una compra registrada a las 14:24 cancela el envío programado para las 14:30.
+
+Simulamos los tres horarios sobre las mismas 13.666 oportunidades de validación. El ensamble con pesos iguales y su umbral por fold seleccionaron 10.551 ofertas, de las cuales 574 correspondían a compras observadas dentro de las 24 horas desde el alta. Mantuvimos esa selección para los tres horarios y contamos las ofertas que se habrían cancelado por una compra registrada a la hora prevista de envío o antes.
+
+| Envío desde la última actividad | Ofertas a casos con compra observada | Cupones cancelados frente al minuto 10 |
+|---|---:|---:|
+| Minuto 10 | 574 | 0 |
+| Minuto 30 | 287 | 287 (50,0 %) |
+| Minuto 60 | 180 | 394 (68,6 %) |
+
+**Mensaje para la diapositiva.** Esperar 20 minutos después de la predicción habría permitido cancelar la mitad de los cupones que iban a casos con compra observada. Una comparación entre enviar en el minuto 10 y en el 30 permitiría medir en un piloto el efecto de esa espera sobre las compras adicionales y el margen.
