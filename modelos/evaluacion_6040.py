@@ -55,6 +55,24 @@ def resumen_6040(ofertas, y):
     })
 
 
+def simular_horarios_envio(intentos, ofertas):
+    """Cuenta cancelaciones por compras observadas al enviar a los 10, 30 o 60 minutos."""
+    seleccion = intentos.loc[ofertas[ofertas].index]
+    compradores = seleccion.loc[seleccion["compra_en_24h"]]
+    total = len(compradores)
+    resultados = []
+    for minuto in (10, 30, 60):
+        envio = compradores["inicio_silencio"] + pd.Timedelta(minutes=minuto)
+        cancelados = int(compradores["compra"].le(envio).sum())
+        resultados.append({
+            "minutos desde la última actividad": minuto,
+            "ofertas a casos con compra observada": total - cancelados,
+            "cupones cancelados": cancelados,
+            "cancelados %": 100 * cancelados / total if total else np.nan,
+        })
+    return pd.DataFrame(resultados).set_index("minutos desde la última actividad")
+
+
 def intervalo_pareado_6040(ofertas, datos, candidato, replicas=2000):
     """Intervalo del 95 % para la diferencia de puntajes, remuestreando visitantes completos."""
     datos = datos.loc[ofertas.index]
