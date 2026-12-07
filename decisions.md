@@ -26,7 +26,22 @@ Como referencia, en un experimento aleatorizado en Asia la compra de artículos 
 
 ## Candidato para la prueba final
 
-En la búsqueda de 50 configuraciones, el promedio de boosting y regresión logística con splines obtuvo 66,92 puntos. Habría ofrecido cupón al 79,44 % de los intentos sin compra y al 51,85 % de los que compraron. Son resultados de validación. Queda fijar el umbral en desarrollo y evaluar el candidato en las tres semanas reservadas.
+En la búsqueda de 50 configuraciones, el promedio de boosting y regresión logística con splines obtuvo 66,92 puntos. Habría ofrecido cupón al 79,44 % de los intentos sin compra y al 51,85 % de los que compraron. Estos resultados de validación definieron el candidato para la prueba final.
+
+## Resultado de las tres semanas reservadas
+
+Calibramos el umbral en las últimas tres semanas de desarrollo con 6.380 oportunidades y lo fijamos en 0,1128052289. Reajustamos el mismo ensamble con los 40.648 casos de desarrollo. El test abarca del 28 de agosto al 18 de septiembre de 2015 (UTC) y contiene 6.631 alertas con desenlace completo a 24 horas.
+
+| Desenlace a 24 horas | Con oferta | Sin oferta |
+|---|---:|---:|
+| Sin compra | 4.922 | 1.223 |
+| Con compra | 246 | 240 |
+
+Alcanzaríamos al 80,10 % de los intentos sin compra y evitaríamos ofertas en el 49,38 % de los que terminaron en compra. El puntaje 60/40 fue de **67,81**.
+
+Para el escenario de facturación usamos los 4.692 casos de test con siete días completos. La regla seleccionó 3.460 sin compra y 200 con compra. Fuera de la selección quedaron 838 sin compra y 194 con compra. Suponemos un artículo de igual precio por intento, descuento del 20 %, canje completo y una tasa de recuperación común entre los casos sin compra que recibirían el cupón. Frente a no ofrecer, seleccionar cubre los descuentos cuando la recuperación supera `0,20 × 200 / (0,80 × 3.460)`, aproximadamente **1,45 %**. Extender la oferta al resto supera a seleccionar cuando la recuperación supera `0,20 × 194 / (0,80 × 838)`, aproximadamente **5,79 %**. En el intervalo intermedio la regla selectiva obtiene mayor facturación simulada que ambas alternativas. El piloto mediría el efecto real por visitante.
+
+La prueba y los cruces se reproducen desde la raíz con `python -m modelos.prueba_final`. El notebook principal incluye la salida de la corrida.
 
 ## Segmentación exploratoria para la presentación
 
